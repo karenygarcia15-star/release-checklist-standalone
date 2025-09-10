@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Release Checklist (Steps 18–36)</title>
+  <style>
+    :root { --ink:#0f172a; --ink2:#475569; --bg:#f8fafc; --card:#ffffff; --bd:#e2e8f0; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--ink); }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+    .hdr { position: sticky; top:0; background: #fff; border-bottom:1px solid var(--bd); padding:14px 20px; display:flex; gap:10px; align-items:center; z-index:10;}
+    .tag { font-size:12px; border:1px solid var(--bd); padding:3px 8px; border-radius:999px; }
+    .btn { background:var(--ink); color:#fff; border:none; border-radius:12px; padding:8px 12px; cursor:pointer; }
+    .btn.ghost { background:#f1f5f9; color:#0f172a; border:1px solid var(--bd); }
+    .col { display:grid; grid-template-columns: 1fr 2fr; gap:20px; }
+    .card { background:var(--card); border:1px solid var(--bd); border-radius:16px; box-shadow: 0 6px 18px rgba(15,23,42,0.06); padding:16px; }
+    .list { max-height: 60vh; overflow:auto; padding-right:6px; }
+    .rel { border:1px solid var(--bd); border-radius:12px; padding:10px; margin:8px 0; background:#fff; }
+    .rel.sel { border-color: var(--ink); background:#f8fafc; }
+    .progress { height:10px; background:#e2e8f0; border-radius:999px; overflow:hidden; }
+    .bar { height:100%; background:var(--ink); width:0; transition: width .2s; }
+    .row { display:flex; gap:10px; align-items:flex-start; }
+    .role { font-size: 11px; padding:2px 6px; border-radius:999px; background:var(--ink); color:#fff; }
+    .meta { color:var(--ink2); font-size:12px; }
+    .grid { display:grid; grid-template-columns: 1fr 2fr; gap:10px; margin-top:8px; }
+    textarea, input[type=text] { width: 100%; padding:8px 10px; border-radius:10px; border:1px solid var(--bd); }
+    .footer { font-size:12px; color:var(--ink2); margin-top:20px; }
+    .muted { color: var(--ink2); }
+    .danger { color:#b91c1c }
+    .pill { font-size: 12px; padding: 4px 8px; border: 1px solid var(--bd); border-radius: 999px;}
+    .modal { position: fixed; inset:0; background: rgba(0,0,0,.4); display:none; align-items:center; justify-content:center; padding:20px; }
+    .modal .box { background:#fff; border:1px solid var(--bd); border-radius:16px; max-width: 720px; width:100%; padding:16px; }
+    .checkbox { width:20px; height:20px; }
+    @media (max-width: 900px){ .col { grid-template-columns: 1fr; } .grid{ grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div style="font-weight:700; font-size:20px;">Release Checklist (Steps 18–36)</div>
+    <div id="mode" class="tag">Mode: Local</div>
+    <div style="margin-left:auto; display:flex; gap:8px;">
+      <button class="btn" id="newRelease">New Release</button>
+      <button class="btn ghost" id="exportBtn">Export</button>
+      <label class="btn ghost" style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;">
+        Import <input id="importFile" type="file" accept="application/json" style="display:none">
+      </label>
+      <button class="btn" id="openSettings">Settings</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="col">
+      <div class="card">
+        <div style="font-weight:600; margin-bottom:8px;">Releases</div>
+        <div id="releases" class="list"></div>
+      </div>
+
+      <div class="card" id="detail">
+        <div id="detailBody" class="muted">Create your first release on the left.</div>
+      </div>
+    </div>
+
+    <div class="footer">Built for Matterhorn releases • Steps 18–36 • <span id="footMode">Local storage only</span></div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal" id="settingsModal">
+    <div class="box">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="font-weight:600;">Settings</div>
+        <button class="btn ghost" id="closeSettings">Close</button>
+      </div>
+      <p class="muted" style="margin-top:6px;">Optional: paste your Firebase Web Config (JSON) to enable real‑time Cloud Sync.</p>
+      <textarea id="cfg" rows="12" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","messagingSenderId":"...","appId":"..."}'></textarea>
+      <div style="margin-top:10px; display:flex; gap:8px; justify-content:flex-end;">
+        <button class="btn" id="saveCfg">Save & Reload</button>
+      </div>
+      <div class="muted" style="margin-top:8px;">Tip: secure your Firestore rules for production (require auth or restrict allowed emails).</div>
+    </div>
+  </div>
+
+  <script type="module">
+    const DEFAULT_STEPS = [
+      { id: 18, title: "Create a release plan with tickets completed in UAT", role: "PM" },
+      { id: 19, title: "Create the release in Jira (tag)", role: "Release Owner" },
+      { id: 20, title: "Add release summary in the Jira tag", role: "QA" },
+      { id: 21, title: "Request PRs to main", role: "Release Owner" },
+      { id: 22, title: "Review PRs", role: "Dev & Tech Lead" },
+      { id: 23, title: "Share release summary in Slack #cerifi-mth-fp (Staging release)", role: "QA" },
+      { id: 24, title: "Create PR for Staging", role: "Release Owner" },
+      { id: 25, title: "Merge to Staging", role: "Tech Lead" },
+      { id: 26, title: "Run automation tests in Staging", role: "QA" },
+      { id: 27, title: "Share release summary in Slack #cerifi-mth-fp (30 min before Production)", role: "QA" },
+      { id: 28, title: "Share release summary in Slack #prod-rls-all (Production release)", role: "QA" },
+      { id: 29, title: "Create PR to move the image from Staging to Production", role: "Release Owner" },
+      { id: 30, title: "Check and create/modify AWS assets", role: "DevOps" },
+      { id: 31, title: "Merge Production image (start with migrator)", role: "DevOps" },
+      { id: 32, title: "Perform manual smoke test", role: "QA" },
+      { id: 33, title: "Test the deployed features", role: "QA" },
+      { id: 34, title: "Notify release completion", role: "QA" },
+      { id: 35, title: "Merge code to main", role: "Tech Lead" },
+      { id: 36, title: "Final sign-off", role: "PM" },
+    ];
+
+    const LS_KEY = "mth_release_checklists_v3";
+    const CFG_KEY = "mth_release_cfg_v3";
+
+    // Firebase (lazy)
+    let fb = { mode: "local", db: null };
+    function loadFirebaseCfg(){
+      try {
+        const cfgRaw = localStorage.getItem(CFG_KEY);
+        if (!cfgRaw) return null;
+        return JSON.parse(cfgRaw);
+      } catch { return null; }
+    }
+    async function initCloudIfConfig(){
+      const cfg = loadFirebaseCfg();
+      if (!cfg) return;
+      const { initializeApp, getApps } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+      const { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+      if (!getApps().length) initializeApp(cfg);
+      const db = getFirestore();
+      fb = { mode: "cloud", db, apis: { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy } };
+      document.getElementById("mode").textContent = "Mode: Cloud";
+      document.getElementById("footMode").textContent = "Cloud sync via Firestore";
+    }
+
+    function uid(){ return Math.random().toString(36).slice(2)+Date.now().toString(36); }
+    function nowISO(){ return new Date().toISOString(); }
+    function fmt(dt){ try { return new Date(dt).toLocaleString(); } catch { return dt; } }
+
+    // State
+    let releases = [];
+    let selectedId = null;
+
+    // DOM refs
+    const listEl = document.getElementById("releases");
+    const detailBody = document.getElementById("detailBody");
+
+    function saveLocal(){ if (fb.mode==="local") localStorage.setItem(LS_KEY, JSON.stringify(releases)); }
+    function loadLocal(){ try { releases = JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch { releases = []; } }
+
+    function createReleaseSeed(name){
+      return { id: uid(), name: name || `Release ${new Date().toLocaleString()}`, createdAt: nowISO(), steps: DEFAULT_STEPS.map(s=>({ ...s, checked:false, checkedAt:null, checkedBy:"", note:""})) };
+    }
+
+    function renderList(){
+      listEl.innerHTML = "";
+      if (!releases.length){
+        const p = document.createElement("div");
+        p.className = "muted";
+        p.textContent = "No releases yet. Click New Release to get started.";
+        listEl.appendChild(p);
+        return;
+      }
+      releases.forEach(r => {
+        const card = document.createElement("div");
+        card.className = "rel"+(selectedId===r.id? " sel": "");
+        card.innerHTML = \`
+          <div style="display:flex; gap:8px; align-items:center;">
+            <div style="flex:1 1 auto; cursor:pointer;">
+              <div style="font-weight:600;">\${r.name}</div>
+              <div class="meta">Created \${fmt(r.createdAt)}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button data-act="dup" class="pill">Duplicate</button>
+              <button data-act="ren" class="pill">Rename</button>
+              <button data-act="del" class="pill danger">Delete</button>
+            </div>
+          </div>
+          <div style="margin-top:8px;">
+            <div class="progress"><div class="bar" style="width:\${Math.round((r.steps.filter(s=>s.checked).length/(r.steps.length||1))*100)}%"></div></div>
+            <div class="meta" style="margin-top:4px;">\${r.steps.filter(s=>s.checked).length}/\${r.steps.length} done</div>
+          </div>
+        \`;
+        card.addEventListener("click", (e)=>{
+          const act = e.target.getAttribute("data-act");
+          if (act==="dup"){ duplicateRelease(r.id); e.stopPropagation(); return; }
+          if (act==="ren"){ const name = prompt("Rename release:", r.name); if (name){ r.name=name; saveLocal(); renderAll(); } e.stopPropagation(); return; }
+          if (act==="del"){ if(confirm("Delete this release?")){ removeRelease(r.id); } e.stopPropagation(); return; }
+          selectedId = r.id; renderAll();
+        });
+        listEl.appendChild(card);
+      });
+    }
+
+    function renderDetail(){
+      const r = releases.find(x=>x.id===selectedId);
+      if (!r){ detailBody.innerHTML = '<span class="muted">Create your first release on the left.</span>'; return; }
+      const progress = Math.round((r.steps.filter(s=>s.checked).length/(r.steps.length||1))*100);
+      detailBody.innerHTML = \`
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+          <div>
+            <div style="font-weight:700; font-size:18px;">\${r.name}</div>
+            <div class="meta">Started \${fmt(r.createdAt)}</div>
+          </div>
+        </div>
+        <div style="margin-top:10px;">
+          <div class="meta">Progress <b>\${progress}%</b></div>
+          <div class="progress"><div class="bar" style="width:\${progress}%"></div></div>
+        </div>
+        <div id="steps" style="margin-top:14px;"></div>
+        <div style="margin-top:12px; display:flex; gap:8px;">
+          <button id="dupSel" class="btn ghost">Duplicate Release</button>
+          <button id="renSel" class="btn ghost">Rename</button>
+          <button id="resetSel" class="btn ghost"><span class="danger">Reset checks</span></button>
+        </div>
+      \`;
+      document.getElementById("dupSel").onclick = ()=> duplicateRelease(r.id);
+      document.getElementById("renSel").onclick = ()=> { const name = prompt("Rename release:", r.name); if (name){ r.name=name; persist(r); renderAll(); } };
+      document.getElementById("resetSel").onclick = ()=> { if (confirm("Reset all checks?")){ r.steps.forEach(s=>{ s.checked=false; s.checkedAt=null; s.checkedBy=""; }); persist(r); renderAll(); } };
+
+      const stepsEl = document.getElementById("steps");
+      r.steps.forEach(s => {
+        const li = document.createElement("div");
+        li.className = "rel";
+        li.innerHTML = \`
+          <div class="row">
+            <input class="checkbox" type="checkbox" \${s.checked ? "checked": ""} />
+            <div style="flex:1 1 auto;">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <div><b>(\${s.id})</b> \${s.title}</div>
+                <div class="role">\${s.role}</div>
+              </div>
+              <div class="meta" style="margin-top:2px;">\${s.checked ? \`Done \${fmt(s.checkedAt)} \${s.checkedBy? " • by "+s.checkedBy:""}\` : "Pending"}</div>
+            </div>
+          </div>
+          <div class="grid">
+            <div>
+              <div class="meta">Checked by</div>
+              <input type="text" value="\${s.checkedBy||""}" placeholder="Name" />
+            </div>
+            <div>
+              <div class="meta">Notes</div>
+              <textarea rows="2" placeholder="Context, links, Jira tags, validation evidence, etc.">\${s.note || ""}</textarea>
+            </div>
+          </div>
+        \`;
+        const [cb, , , , byInput, , noteArea] = li.querySelectorAll("input,textarea,.x");
+        const checkbox = li.querySelector("input[type=checkbox]");
+        const by = li.querySelector('input[type="text"]');
+        const note = li.querySelector('textarea');
+        checkbox.onchange = async () => {
+          s.checked = checkbox.checked;
+          s.checkedAt = s.checked ? nowISO() : null;
+          persist(r);
+          renderAll();
+        };
+        by.oninput = () => { s.checkedBy = by.value; persist(r); };
+        note.oninput = () => { s.note = note.value; persist(r); };
+        stepsEl.appendChild(li);
+      });
+    }
+
+    function renderAll(){ renderList(); renderDetail(); }
+
+    function persist(r){
+      if (fb.mode==="cloud"){
+        const { updateDoc, doc } = fb.apis;
+        updateDoc(doc(fb.db, "releases", r.id), { ...r });
+      } else saveLocal();
+    }
+
+    async function addRelease(){
+      const name = prompt("Release name:", "Release " + new Date().toLocaleDateString());
+      const seed = createReleaseSeed(name||undefined);
+      if (fb.mode==="cloud"){
+        const { addDoc, collection, serverTimestamp } = fb.apis;
+        const ref = await addDoc(collection(fb.db, "releases"), { ...seed, createdAt: serverTimestamp() });
+        selectedId = ref.id;
+      } else {
+        releases.unshift(seed);
+        selectedId = seed.id;
+        saveLocal();
+      }
+      renderAll();
+      if (fb.mode==="cloud") attachCloudList();
+    }
+
+    function duplicateRelease(id){
+      const base = releases.find(r=>r.id===id);
+      const seed = createReleaseSeed(base ? base.name + " (copy)" : undefined);
+      if (fb.mode==="cloud"){
+        const { addDoc, collection, serverTimestamp } = fb.apis;
+        addDoc(collection(fb.db, "releases"), { ...seed, createdAt: serverTimestamp() });
+      } else {
+        releases.unshift(seed);
+        selectedId = seed.id;
+        saveLocal();
+        renderAll();
+      }
+    }
+
+    function removeRelease(id){
+      if (fb.mode==="cloud"){
+        const { deleteDoc, doc } = fb.apis;
+        deleteDoc(doc(fb.db, "releases", id));
+      } else {
+        releases = releases.filter(r=>r.id!==id);
+        if (selectedId===id) selectedId = releases[0]?.id || null;
+        saveLocal();
+        renderAll();
+      }
+    }
+
+    // Cloud listeners
+    let unsub = null;
+    function attachCloudList(){
+      if (fb.mode!=="cloud") return;
+      if (unsub) unsub();
+      const { onSnapshot, collection, query, orderBy } = fb.apis;
+      unsub = onSnapshot(query(collection(fb.db, "releases"), orderBy("createdAt", "desc")), snap => {
+        releases = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+        if (!releases.find(r=>r.id===selectedId)) selectedId = releases[0]?.id || null;
+        renderAll();
+      });
+    }
+
+    // Settings modal
+    const modal = document.getElementById("settingsModal");
+    document.getElementById("openSettings").onclick = () => { modal.style.display = "flex"; document.getElementById("cfg").value = localStorage.getItem(CFG_KEY)||""; };
+    document.getElementById("closeSettings").onclick = () => modal.style.display = "none";
+    document.getElementById("saveCfg").onclick = () => { localStorage.setItem(CFG_KEY, document.getElementById("cfg").value || ""); location.reload(); };
+
+    // Export/Import
+    document.getElementById("exportBtn").onclick = () => {
+      const data = JSON.stringify(releases, null, 2);
+      const blob = new Blob([data], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "release_checklists.json"; a.click();
+      URL.revokeObjectURL(url);
+    };
+    document.getElementById("importFile").onchange = (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      const r = new FileReader(); r.onload = async () => {
+        try {
+          const arr = JSON.parse(r.result);
+          if (!Array.isArray(arr)) return alert("Invalid file format.");
+          if (fb.mode==="cloud"){
+            const { addDoc, collection } = fb.apis;
+            for (const rel of arr){ const {id,_id, ...rest} = rel; await addDoc(collection(fb.db, "releases"), rest); }
+          } else {
+            releases = arr; selectedId = releases[0]?.id || null; saveLocal(); renderAll();
+          }
+        } catch { alert("Could not parse JSON."); }
+      };
+      r.readAsText(file);
+    };
+
+    // Buttons
+    document.getElementById("newRelease").onclick = addRelease;
+
+    // Boot
+    (async function boot(){
+      await initCloudIfConfig();
+      if (fb.mode==="cloud"){ attachCloudList(); }
+      else { loadLocal(); selectedId = releases[0]?.id || null; renderAll(); }
+    })();
+  </script>
+</body>
+</html>
